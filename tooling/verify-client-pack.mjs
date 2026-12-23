@@ -27,15 +27,18 @@ for (const clientId of clientIds) {
   const manifestPath = path.join(clientDir, 'manifest.ts');
   const wardrobePath = path.join(clientDir, 'wardrobe.ts');
   const copyPath = path.join(clientDir, 'copy.ts');
-  const logoPath = path.join(root, 'public', 'brand', clientId, 'logo.png');
   const themePath = path.join(root, 'src', 'styles', 'themes', `${clientId}.css`);
+  const manifestSrc = fs.existsSync(manifestPath) ? fs.readFileSync(manifestPath, 'utf8') : '';
+  const logoSrc = manifestSrc.match(/\blogoSrc:\s*['"]([^'"]*)['"]/)?.[1];
 
   const checks = [
     [manifestPath, 'manifest'],
     [wardrobePath, 'wardrobe module'],
     [copyPath, 'copy module'],
-    [logoPath, 'logo.png'],
   ];
+  if (logoSrc?.startsWith('/')) {
+    checks.push([path.join(root, 'public', logoSrc.slice(1)), 'configured logo']);
+  }
 
   console.log(`\n[${clientId}]`);
   for (const [filePath, label] of checks) {
@@ -65,7 +68,6 @@ for (const clientId of clientIds) {
     console.log(`  ✓ wardrobe items: ${itemCount}`);
   }
 
-  const manifestSrc = fs.readFileSync(manifestPath, 'utf8');
   const themeMatch = manifestSrc.match(/theme:\s*'([^']+)'/);
   const themeName = themeMatch?.[1];
   if (themeName && themeName !== 'default' && themeName !== 'lifestyle-sport' && themeName !== 'dark') {

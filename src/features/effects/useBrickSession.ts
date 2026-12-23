@@ -53,7 +53,7 @@ async function lookEdit(effect: ClayEffect): Promise<CreateStreamRequest> {
   };
 }
 
-export function useBrickSession(videos: BrickVideoRefs) {
+export function useBrickSession({ local: localRef, remote: remoteRef }: BrickVideoRefs) {
   const copy = getCopy().brickStudio;
   const [screen, setScreen] = useState<TravelScreen>({ name: 'landing' });
   const [status, setStatus] = useState<BrickStatus>('idle');
@@ -70,8 +70,6 @@ export function useBrickSession(videos: BrickVideoRefs) {
   const engineRef = useRef<AliRtcEngine | null>(null);
   const rtcRef = useRef<RtcHandle | null>(null);
   const controlRef = useRef<LiveControl | null>(null);
-  const videosRef = useRef(videos);
-  videosRef.current = videos;
 
   const setTravelScreen = useCallback((next: TravelScreen) => {
     screenRef.current = next;
@@ -167,8 +165,8 @@ export function useBrickSession(videos: BrickVideoRefs) {
     destinationId: string,
   ) => {
     if (openingRef.current) return;
-    const local = videosRef.current.local.current;
-    const remote = videosRef.current.remote.current;
+    const local = localRef.current;
+    const remote = remoteRef.current;
     if (!local || !remote) return;
 
     const run = ++runRef.current;
@@ -260,7 +258,7 @@ export function useBrickSession(videos: BrickVideoRefs) {
       failBeforeLive(message || 'No pudimos abrir el efecto en vivo.');
       await hangupLive();
     }
-  }, [clearWatchdog, copy?.sessionError, hangupLive, leaveRoom, reportError, setTravelScreen]);
+  }, [clearWatchdog, copy?.sessionError, hangupLive, leaveRoom, localRef, remoteRef, reportError, setTravelScreen]);
 
   const chooseLook = useCallback((effectId: string, cameraRotationDeg: CameraRotationDeg) => {
     const next = reduceTravelScreen(screenRef.current, { type: 'choose-look', effectId });
