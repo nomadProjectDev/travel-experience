@@ -1,9 +1,11 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const decartKeyOnly = new Set(['DECART_API_KEY']);
+const viduKeyOnly = new Set(['VIDU_API_KEY']);
 
 function loadEnvFile(filePath: string, allowedKeys?: ReadonlySet<string>) {
   if (!fs.existsSync(filePath)) return;
@@ -32,6 +34,11 @@ export function reloadEnvLocal() {
   loadEnvFile(path.join(projectRoot, '.env.local'));
   if (process.env.NODE_ENV !== 'production' && !process.env.DECART_API_KEY?.trim()) {
     loadEnvFile(path.resolve(projectRoot, '..', 'navidad', '.env.local'), decartKeyOnly);
+  }
+  if (process.env.NODE_ENV !== 'production' && !process.env.VIDU_API_KEY?.trim()) {
+    loadEnvFile(path.join(os.homedir(), 'clothes-stylist', '.env.local'), viduKeyOnly);
+    loadEnvFile(path.join(os.homedir(), 'web-try-on', '.env.local'), viduKeyOnly);
+    loadEnvFile(path.join(os.homedir(), 'vader-mupi', '.env.local'), viduKeyOnly);
   }
 }
 

@@ -15,7 +15,7 @@ const copy: PlatformCopy = {
       'Toca un vestuario.',
       'El look cambia en vivo.',
     ],
-    ctaLabel: 'Comenzar experiencia',
+    ctaLabel: 'Toca para empezar',
     ctaBusyLabel: 'Abriendo cámara…',
     plateEyebrow: 'Experiencia cultural',
     plateTitle: 'Latinoamérica',

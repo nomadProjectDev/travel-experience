@@ -39,7 +39,7 @@ export default defineConfig({
     exclude: ['@decartai/sdk'],
     // The excluded SDK exposes p-retry directly to the browser. Its `retry`
     // dependency is CommonJS and must still be converted to ESM by Vite.
-    include: ['retry'],
+    include: ['retry', 'eventemitter3'],
   },
   resolve: {
     alias: {

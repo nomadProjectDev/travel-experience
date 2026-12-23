@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { requireClayEffect, type ClayEffect } from '@config/clients/travel-experience/effects';
 import {
   reduceTravelScreen,
@@ -11,52 +11,67 @@ import {
 } from '@config/clients/travel-experience/travelFlow';
 import { getCopy } from '@config';
 import type { CameraRotationDeg } from '@/core/media/cameraRotation';
-import {
-  createOrientedCameraStream,
-  parseUserMediaError,
-  stopCameraStream,
-} from '@/shared/lib/camera';
-import {
-  DECART_EFFECTS_STREAM_FORMAT,
-  connectDecartEffectsSession,
-  disconnectDecartEffectsSession,
-  requestEffectsCameraStream,
-  setClayEffectPrompt,
-} from '@/services/decart-effects.service';
+import { parseUserMediaError } from '@/shared/lib/camera';
+import type { CreateStreamRequest } from '@/services/vidu/protocol';
+import { imageSrcToDataUrl } from '@/services/vidu/image';
+import { destroyEngine, joinEditingRoom, startLocalPreview, type RtcHandle } from '@/services/vidu/rtc';
+import { createBrowserSession, openControl, type LiveControl } from '@/services/vidu/session';
+import type AliRtcEngine from 'aliyun-rtc-sdk';
 
 export type BrickStatus = 'idle' | 'connecting' | 'live' | 'switching' | 'error';
 
-const REMOTE_WATCHDOG_MS = 22_000;
+const REMOTE_WATCHDOG_MS = 90_000;
 
-function friendlyDecartError(message: string): string {
+export interface BrickVideoRefs {
+  local: RefObject<HTMLVideoElement | null>;
+  remote: RefObject<HTMLVideoElement | null>;
+}
+
+function friendlyLiveError(message: string): string {
   const lower = message.toLowerCase();
-  if (lower.includes('insufficient credits')) {
-    return 'El servicio en vivo no tiene créditos disponibles en este momento.';
-  }
-  if (lower.includes('missing decart_api_key') || lower.includes('no apikey')) {
+  if (lower.includes('falta la clave')) {
     return 'Falta configurar el servicio en vivo en el servidor.';
   }
-  if (lower.includes('stale connect')) {
-    return 'La conexión se cortó al empezar. Pulsa Reintentar.';
+  if (lower.includes('demasiadas sesiones') || lower.includes('429')) {
+    return 'Hay demasiadas sesiones en curso. Espera un momento y pulsa Reintentar.';
+  }
+  if (lower.includes('submit is illegal') || lower.includes('auditsubmitillegal')) {
+    return 'La revisión de contenido rechazó este vestuario. Prueba otro look.';
   }
   return message;
 }
 
-export function useBrickSession() {
+async function lookEdit(effect: ClayEffect): Promise<CreateStreamRequest> {
+  if (!effect.garmentImagePath) {
+    throw new Error('Este vestuario no tiene placa de referencia');
+  }
+  return {
+    prompt: effect.prompt,
+    images: [await imageSrcToDataUrl(effect.garmentImagePath)],
+    enhance: false,
+    resolution: '1080p',
+  };
+}
+
+export function useBrickSession(videos: BrickVideoRefs) {
   const copy = getCopy().brickStudio;
   const [screen, setScreen] = useState<TravelScreen>({ name: 'landing' });
   const [status, setStatus] = useState<BrickStatus>('idle');
-  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [liveReady, setLiveReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOpeningCamera, setIsOpeningCamera] = useState(false);
 
   const screenRef = useRef(screen);
   const runRef = useRef(0);
-  const localStreamRef = useRef<MediaStream | null>(null);
   const watchdogRef = useRef<number | null>(null);
   const errorRef = useRef<string | null>(null);
   const openingRef = useRef(false);
   const pendingLookRef = useRef<{ effect: ClayEffect; destinationId: string } | null>(null);
+  const engineRef = useRef<AliRtcEngine | null>(null);
+  const rtcRef = useRef<RtcHandle | null>(null);
+  const controlRef = useRef<LiveControl | null>(null);
+  const videosRef = useRef(videos);
+  videosRef.current = videos;
 
   const setTravelScreen = useCallback((next: TravelScreen) => {
     screenRef.current = next;
@@ -64,9 +79,7 @@ export function useBrickSession() {
   }, []);
 
   const reportError = useCallback((message: string) => {
-    const next = friendlyDecartError(message);
-    const stale = next.startsWith('La conexión se cortó');
-    if (stale && errorRef.current) return;
+    const next = friendlyLiveError(message);
     errorRef.current = next;
     setError(next);
     setStatus('error');
@@ -79,24 +92,46 @@ export function useBrickSession() {
     }
   }, []);
 
-  const releaseLocal = useCallback((stream: MediaStream | null) => {
-    stopCameraStream(stream);
-    if (localStreamRef.current === stream) localStreamRef.current = null;
+  const leaveRoom = useCallback(async () => {
+    const control = controlRef.current;
+    const rtc = rtcRef.current;
+    controlRef.current = null;
+    rtcRef.current = null;
+    try {
+      await control?.hangup();
+    } catch {
+      // Hangup must not block kiosk recovery.
+    }
+    try {
+      await rtc?.leave();
+    } catch {
+      // Leave must not block kiosk recovery.
+    }
   }, []);
+
+  const hangupLive = useCallback(async () => {
+    const engine = engineRef.current;
+    engineRef.current = null;
+    await leaveRoom();
+    try {
+      await destroyEngine(engine);
+    } catch {
+      // Destroy must not block kiosk recovery.
+    }
+  }, [leaveRoom]);
 
   const stopLive = useCallback(() => {
     runRef.current += 1;
     openingRef.current = false;
     pendingLookRef.current = null;
     clearWatchdog();
-    disconnectDecartEffectsSession();
-    releaseLocal(localStreamRef.current);
-    setRemoteStream(null);
+    void hangupLive();
+    setLiveReady(false);
     errorRef.current = null;
     setError(null);
     setStatus('idle');
     setIsOpeningCamera(false);
-  }, [clearWatchdog, releaseLocal]);
+  }, [clearWatchdog, hangupLive]);
 
   const returnToCountries = useCallback(() => {
     stopLive();
@@ -122,27 +157,30 @@ export function useBrickSession() {
     return () => {
       runRef.current += 1;
       clearWatchdog();
-      disconnectDecartEffectsSession();
-      releaseLocal(localStreamRef.current);
+      void hangupLive();
     };
-  }, [clearWatchdog, releaseLocal]);
+  }, [clearWatchdog, hangupLive]);
 
   const startLook = useCallback(async (
     effect: ClayEffect,
-    cameraRotationDeg: CameraRotationDeg,
+    _cameraRotationDeg: CameraRotationDeg,
     destinationId: string,
   ) => {
     if (openingRef.current) return;
+    const local = videosRef.current.local.current;
+    const remote = videosRef.current.remote.current;
+    if (!local || !remote) return;
+
     const run = ++runRef.current;
     openingRef.current = true;
     pendingLookRef.current = { effect, destinationId };
-    setIsOpeningCamera(true);
-    disconnectDecartEffectsSession();
-    releaseLocal(localStreamRef.current);
     errorRef.current = null;
     setError(null);
-    setRemoteStream(null);
-    setStatus('idle');
+    setLiveReady(false);
+    setStatus('connecting');
+    setIsOpeningCamera(false);
+    setTravelScreen({ name: 'live', destinationId, effectId: effect.id });
+    await leaveRoom();
 
     const failBeforeLive = (message: string) => {
       if (run !== runRef.current) return;
@@ -150,81 +188,79 @@ export function useBrickSession() {
       pendingLookRef.current = null;
       setIsOpeningCamera(false);
       reportError(message);
-      setTravelScreen({ name: 'variant', destinationId });
+      setTravelScreen({ name: 'live', destinationId, effectId: effect.id });
     };
 
-    let rawStream: MediaStream;
     try {
-      rawStream = await requestEffectsCameraStream(cameraRotationDeg);
-    } catch (err) {
-      failBeforeLive(parseUserMediaError(err).message);
-      return;
-    }
+      clearWatchdog();
+      watchdogRef.current = window.setTimeout(() => {
+        if (run !== runRef.current || errorRef.current) return;
+        reportError(copy?.sessionError ?? 'No pudimos abrir el efecto en vivo.');
+      }, REMOTE_WATCHDOG_MS);
 
-    if (run !== runRef.current) {
-      stopCameraStream(rawStream);
-      return;
-    }
+      const liveEdit = await lookEdit(effect);
+      if (run !== runRef.current) return;
 
-    let stream: MediaStream;
-    try {
-      stream = await createOrientedCameraStream(
-        rawStream,
-        cameraRotationDeg,
-        DECART_EFFECTS_STREAM_FORMAT,
-      );
-    } catch (err) {
-      stopCameraStream(rawStream);
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'No se pudo orientar la cámara para el efecto en vivo.';
-      failBeforeLive(message);
-      return;
-    }
+      const engine = await startLocalPreview(local);
+      if (run !== runRef.current) return;
+      engineRef.current = engine;
 
-    if (run !== runRef.current) {
-      stopCameraStream(stream);
-      return;
-    }
+      const session = await createBrowserSession(liveEdit);
+      if (run !== runRef.current) return;
 
-    releaseLocal(localStreamRef.current);
-    localStreamRef.current = stream;
-    openingRef.current = false;
-    pendingLookRef.current = null;
-    setIsOpeningCamera(false);
-    setTravelScreen({ name: 'live', destinationId, effectId: effect.id });
-    setStatus('connecting');
-    clearWatchdog();
-    watchdogRef.current = window.setTimeout(() => {
-      if (run !== runRef.current || errorRef.current) return;
-      reportError(copy?.sessionError ?? 'No pudimos abrir el efecto en vivo.');
-    }, REMOTE_WATCHDOG_MS);
+      const control = await openControl(session, (reason) => {
+        if (run !== runRef.current) return;
+        reportError(reason);
+        void rtcRef.current?.leave();
+        rtcRef.current = null;
+        controlRef.current = null;
+      });
+      if (run !== runRef.current) {
+        await control.hangup();
+        return;
+      }
+      controlRef.current = control;
 
-    try {
-      await connectDecartEffectsSession({
-        localStream: stream,
-        effect,
-        onRemoteStream: (remote) => {
+      const rtc = await joinEditingRoom(
+        engine,
+        session,
+        remote,
+        () => {
           if (run !== runRef.current) return;
           clearWatchdog();
           errorRef.current = null;
-          setRemoteStream(remote);
+          setLiveReady(true);
           setError(null);
           setStatus('live');
         },
-        onError: (err) => {
+        () => {
           if (run !== runRef.current) return;
-          reportError(err.message || copy?.sessionError || 'No pudimos abrir el efecto en vivo.');
+          reportError('La sala RTC se cerró');
+          void control.hangup();
+          controlRef.current = null;
+          rtcRef.current = null;
         },
-      });
+      );
+      if (run !== runRef.current) {
+        await rtc.leave();
+        await control.hangup();
+        return;
+      }
+      rtcRef.current = rtc;
+      openingRef.current = false;
+      pendingLookRef.current = null;
     } catch (err) {
       if (run !== runRef.current) return;
       clearWatchdog();
-      const message = err instanceof Error ? err.message : copy?.sessionError;
-      reportError(message || 'No pudimos abrir el efecto en vivo.');
+      const parsed = parseUserMediaError(err);
+      const message =
+        err instanceof Error
+          ? friendlyLiveError(err.message)
+          : parsed.message || copy?.sessionError;
+      failBeforeLive(message || 'No pudimos abrir el efecto en vivo.');
+      await hangupLive();
     }
-  }, [clearWatchdog, copy?.sessionError, releaseLocal, reportError, setTravelScreen]);
+  }, [clearWatchdog, copy?.sessionError, hangupLive, leaveRoom, reportError, setTravelScreen]);
 
   const chooseLook = useCallback((effectId: string, cameraRotationDeg: CameraRotationDeg) => {
     const next = reduceTravelScreen(screenRef.current, { type: 'choose-look', effectId });
@@ -261,6 +297,11 @@ export function useBrickSession() {
     if (current.name !== 'live' || current.effectId === effectId) return;
     const run = runRef.current;
     const effect = requireClayEffect(effectId);
+    const control = controlRef.current;
+    if (!control) {
+      reportError('No pudimos cambiar el vestuario en vivo.');
+      return;
+    }
     errorRef.current = null;
     setError(null);
     setStatus('switching');
@@ -270,7 +311,7 @@ export function useBrickSession() {
       effectId: effect.id,
     });
     try {
-      await setClayEffectPrompt(effect);
+      await control.update(await lookEdit(effect));
       if (run !== runRef.current) return;
       setStatus('live');
     } catch (err) {
@@ -283,7 +324,7 @@ export function useBrickSession() {
   return {
     screen,
     status,
-    remoteStream,
+    liveReady,
     error,
     isOpeningCamera,
     openCountryHome,

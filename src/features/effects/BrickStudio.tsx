@@ -25,17 +25,20 @@ function BrickStudio() {
   const copy = getCopy();
   const manifest = getManifest();
   const studio = copy.brickStudio;
-  const session = useBrickSession();
-  const { reorient } = session;
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const session = useBrickSession({ local: localVideoRef, remote: videoRef });
+  const { reorient } = session;
   const [cameraRotationDeg, setCameraRotationDeg] = useState<CameraRotationDeg>(
     resolveCameraRotationDeg,
   );
 
+  const liveScreen = session.screen.name === 'live';
   const showRemote =
-    Boolean(session.remoteStream) &&
-    session.status !== 'connecting' &&
-    session.status !== 'idle';
+    liveScreen &&
+    session.liveReady &&
+    (session.status === 'live' || session.status === 'switching');
+  const showLocal = liveScreen && !showRemote;
   const quarterTurnLive = isQuarterTurnRotation(cameraRotationDeg);
 
   const rotateCamera = useCallback(
@@ -52,20 +55,11 @@ function BrickStudio() {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
-    const remote = session.remoteStream;
-    if (!remote) {
-      video.pause();
-      video.srcObject = null;
-      return;
-    }
-    if (video.srcObject !== remote) {
-      video.srcObject = remote;
-    }
+    if (!video || !session.liveReady) return;
     void video.play().catch(() => {
       /* autoplay can reject before the element is ready; the next tick retries */
     });
-  }, [session.remoteStream]);
+  }, [session.liveReady]);
 
   if (!studio) {
     throw new Error('This effects client pack requires copy.brickStudio.');
@@ -79,21 +73,41 @@ function BrickStudio() {
   const layeredPlate =
     landingPlate &&
     Boolean(landingSrc && landingArtSrc && landingFiguresSrc);
-  const photoBackdrop = Boolean(plateTitle && landingSrc && !layeredPlate);
+  const fullPlate = landingPlate && Boolean(landingSrc) && !layeredPlate;
+  const photoBackdrop = Boolean(plateTitle && landingSrc && !layeredPlate && !fullPlate);
 
   let view: ReactNode;
 
   if (session.screen.name === 'landing') {
     view = (
       <div
-        className={cn(styles.landing, layeredPlate && styles.landingPlate)}
+        className={cn(
+          styles.landing,
+          (layeredPlate || fullPlate) && styles.landingPlate,
+          fullPlate && styles.landingFullPlate,
+        )}
         style={
           photoBackdrop
             ? ({ '--landing-photo': `url("${landingSrc}")` } as CSSProperties)
             : undefined
         }
       >
-        {layeredPlate ? (
+        {fullPlate ? (
+          <button
+            type="button"
+            className={styles.landingFullHit}
+            onClick={session.openCountryHome}
+            aria-label={copy.landing.ctaLabel}
+          >
+            <img
+              className={styles.landingBg}
+              src={landingSrc}
+              alt={manifest.brand.landingAlt ?? copy.landing.ctaLabel}
+              fetchPriority="high"
+              decoding="async"
+            />
+          </button>
+        ) : layeredPlate ? (
           <>
             <img
               className={styles.landingBg}
@@ -104,23 +118,20 @@ function BrickStudio() {
               decoding="async"
             />
             <div className={styles.landingRow}>
-              <div className={styles.landingArtPlate}>
+              <button
+                type="button"
+                className={styles.landingArtPlate}
+                onClick={session.openCountryHome}
+                aria-label={copy.landing.ctaLabel}
+              >
                 <img
                   className={styles.landingArt}
                   src={landingArtSrc}
-                  alt={
-                    manifest.brand.landingAlt ??
-                    `${manifest.brand.logoAlt}. ${manifest.brand.productName}`
-                  }
+                  alt=""
+                  aria-hidden
                   decoding="async"
                 />
-                <button
-                  type="button"
-                  className={styles.landingCtaHit}
-                  onClick={session.openCountryHome}
-                  aria-label={copy.landing.ctaLabel}
-                />
-              </div>
+              </button>
               <div className={styles.landingFigures}>
                 <img
                   src={landingFiguresSrc}
@@ -231,50 +242,28 @@ function BrickStudio() {
     const changeLabel = studio.changeLook ?? studio.restart;
 
     view = (
-      <div className={styles.studio}>
-        <section className={styles.stage} aria-label={studio.liveBadge}>
-          {showRemote ? (
-            <video
-              ref={videoRef}
-              className={cn(
-                styles.video,
-                cameraRotationDeg === 0 && styles.videoMirrored,
-                quarterTurnLive && styles.videoQuarter,
-              )}
-              style={
-                quarterTurnLive
-                  ? ({
-                      ['--remote-frame-scale']: String(decartRemoteFrameScale()),
-                    } as CSSProperties)
-                  : undefined
-              }
-              autoPlay
-              muted
-              playsInline
-            />
-          ) : null}
-          <div className={styles.stageChrome}>
-            <p className={showRemote ? `${styles.badge} ${styles.lookBadge}` : styles.badge}>
-              <span className={styles.badgeDot} aria-hidden />
-              {showRemote ? effect.name : studio.connecting}
-            </p>
-            <button type="button" className={styles.exit} onClick={session.returnToCountries}>
-              {changeLabel}
+      <>
+        <div className={styles.stageChrome}>
+          <p className={showRemote ? `${styles.badge} ${styles.lookBadge}` : styles.badge}>
+            <span className={styles.badgeDot} aria-hidden />
+            {showRemote ? effect.name : studio.connecting}
+          </p>
+          <button type="button" className={styles.exit} onClick={session.returnToCountries}>
+            {changeLabel}
+          </button>
+        </div>
+        {statusLabel && !session.error ? (
+          <p className={styles.status} role="status">{statusLabel}</p>
+        ) : null}
+        {session.error ? (
+          <div className={styles.stageError} role="alert">
+            <p>{session.error}</p>
+            <button type="button" className={styles.cta} onClick={() => session.retry(cameraRotationDeg)}>
+              {studio.retry}
             </button>
           </div>
-          {statusLabel && !session.error ? (
-            <p className={styles.status} role="status">{statusLabel}</p>
-          ) : null}
-          {session.error ? (
-            <div className={styles.stageError} role="alert">
-              <p>{session.error}</p>
-              <button type="button" className={styles.cta} onClick={() => session.retry(cameraRotationDeg)}>
-                {studio.retry}
-              </button>
-            </div>
-          ) : null}
-        </section>
-      </div>
+        ) : null}
+      </>
     );
   } else {
     const exhaustive: never = session.screen;
@@ -282,13 +271,50 @@ function BrickStudio() {
   }
 
   return (
-    <>
+    <div className={styles.viewport}>
       <TechnicianRotationOverlay
         rotationDeg={cameraRotationDeg}
         onRotate={rotateCamera}
       />
-      {view}
-    </>
+      <div className={styles.studio}>
+        <section
+          className={styles.stage}
+          aria-label={liveScreen ? studio.liveBadge : undefined}
+        >
+          <video
+            ref={localVideoRef}
+            className={cn(
+              styles.localPreview,
+              showLocal && styles.localPreviewVisible,
+              cameraRotationDeg === 0 && styles.videoMirrored,
+            )}
+            autoPlay
+            muted
+            playsInline
+          />
+          <video
+            ref={videoRef}
+            className={cn(
+              styles.video,
+              !showRemote && styles.videoPending,
+              cameraRotationDeg === 0 && styles.videoMirrored,
+              quarterTurnLive && styles.videoQuarter,
+            )}
+            style={
+              quarterTurnLive
+                ? ({
+                    ['--remote-frame-scale']: String(decartRemoteFrameScale()),
+                  } as CSSProperties)
+                : undefined
+            }
+            autoPlay
+            muted
+            playsInline
+          />
+          {liveScreen ? view : <div className={styles.screenOverlay}>{view}</div>}
+        </section>
+      </div>
+    </div>
   );
 }
 

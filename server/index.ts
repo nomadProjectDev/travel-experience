@@ -7,6 +7,7 @@ import os from 'os';
 import { apiAuthMiddleware, assertProductionApiAuthConfigured } from './middleware/auth';
 import { apiRateLimitMiddleware } from './middleware/rateLimit';
 import { createGenerateRouter } from './routes/generate';
+import { createViduRouter } from './routes/vidu';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,7 +43,7 @@ async function startServer() {
     res.status(200).json({ status: 'ok' });
   });
 
-  app.use('/api', apiAuthMiddleware, apiRateLimitMiddleware, createGenerateRouter());
+  app.use('/api', apiAuthMiddleware, apiRateLimitMiddleware, createGenerateRouter(), createViduRouter());
 
   const httpServer = createHttpServer(app);
   // Veo image-to-video can take up to 6 minutes (docs). Node 18 default requestTimeout is 5 min.

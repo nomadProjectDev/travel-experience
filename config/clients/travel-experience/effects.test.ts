@@ -7,17 +7,14 @@ import {
   DEFAULT_CLAY_EFFECT_ID,
   effectsInGroup,
   getClayEffect,
+  isHostedViduPrompt,
 } from './effects';
+import { promptByteLength } from '../../../src/services/vidu/protocol';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(__dirname, '../../..');
 
-const FORBIDDEN_NEGATIVE_LEAKAGE_NOUNS =
-  /\b(glasses|sunglasses|eyewear|beard|moustache|mustache|makeup|face|facial|mask|omitReferenceImage)\b/i;
-const FORBIDDEN_NEGATIVE_CONSTRUCTIONS =
-  /\b(add no|no glasses|without|do not|don't|never|reference image|reference photo|reference still)\b/i;
-
-describe('travel experience VTON catalog', () => {
+describe('travel experience Vidu catalog', () => {
   it('keeps México hombre as the catalog fallback, in the approved poster order', () => {
     expect(DEFAULT_CLAY_EFFECT_ID).toBe('mexico-hombre');
     expect(CLAY_EFFECTS.map((effect) => effect.id)).toEqual([
@@ -81,22 +78,19 @@ describe('travel experience VTON catalog', () => {
     expect(getClayEffect('nope').id).toBe('mexico-hombre');
   });
 
-  it('uses concise, purely positive canonical VTON prompts with zero negative-leakage facial nouns', () => {
+  it('uses hosted vidu-s3 6-section prompts and keeps clothing faces visible', () => {
     for (const effect of CLAY_EFFECTS) {
       const prompt = effect.prompt.trim();
-      const words = prompt.split(/\s+/);
-
-      expect(prompt.startsWith('Substitute the outfit with ')).toBe(true);
-      expect(prompt.endsWith('.')).toBe(true);
-      expect(words.length).toBeGreaterThanOrEqual(25);
-      expect(words.length).toBeLessThanOrEqual(45);
-      expect(prompt.length).toBeLessThanOrEqual(400);
-
-      expect(prompt).not.toMatch(FORBIDDEN_NEGATIVE_LEAKAGE_NOUNS);
-      expect(prompt).not.toMatch(FORBIDDEN_NEGATIVE_CONSTRUCTIONS);
+      expect(isHostedViduPrompt(prompt)).toBe(true);
+      expect(promptByteLength(prompt)).toBeLessThanOrEqual(8192);
+      expect(prompt).toContain('<Image1>');
+      expect(prompt).toContain('<Video1>');
     }
 
-    expect(getClayEffect('puerto-rico-rojo-amarillo').prompt).toMatch(/vejigante fustán/i);
-    expect(getClayEffect('puerto-rico-azul-verde').prompt).toMatch(/vejigante fustán/i);
+    expect(getClayEffect('mexico-hombre').prompt).toMatch(/keeping their face visible/i);
+    expect(getClayEffect('chile-mujer').prompt).toMatch(/keeping their face visible/i);
+    expect(getClayEffect('puerto-rico-rojo-amarillo').prompt).toMatch(/vejigante/i);
+    expect(getClayEffect('puerto-rico-rojo-amarillo').prompt).toMatch(/costume mask/i);
+    expect(getClayEffect('puerto-rico-azul-verde').prompt).toMatch(/costume mask/i);
   });
 });

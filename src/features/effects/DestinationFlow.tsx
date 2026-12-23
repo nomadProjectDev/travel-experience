@@ -88,12 +88,13 @@ export function VariantPicker({
   } as CSSProperties;
 
   return (
-    <div className={styles.home}>
+    <div className={`${styles.home} ${styles.variantStage}`}>
       <img
         className={styles.homeBg}
         src={destination.screenBackgroundSrc}
         alt=""
         decoding="async"
+        fetchPriority="high"
       />
       <div className={`${styles.homeScrim} ${styles.variantScrim}`} aria-hidden />
       <div className={styles.variantFrame}>

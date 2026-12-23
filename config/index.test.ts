@@ -7,7 +7,7 @@ describe('manifest resolution', () => {
     const manifest = getManifest();
     expect(manifest.clientId).toBe('travel-experience');
     expect(manifest.wardrobe).toEqual([]);
-    expect(manifest.copy.landing.ctaLabel).toBe('Comenzar experiencia');
+    expect(manifest.copy.landing.ctaLabel).toBe('Toca para empezar');
   });
 
   it('resolves theme from client manifest', () => {
@@ -46,14 +46,10 @@ describe('manifest resolution', () => {
       'México · Perú · Colombia · Argentina · Chile · Puerto Rico',
     );
     expect(manifest.brand.landingSrc).toBe(
-      '/brand/travel-experience/landing/peach-studio-background.png',
+      '/brand/travel-experience/landing/inicio-vistete-latinoamerica.jpg',
     );
-    expect(manifest.brand.landingArtSrc).toBe(
-      '/brand/travel-experience/landing/title-block-left.png',
-    );
-    expect(manifest.brand.landingFiguresSrc).toBe(
-      '/brand/travel-experience/landing/figuras-latinoamerica.png',
-    );
+    expect(manifest.brand.landingArtSrc).toBeUndefined();
+    expect(manifest.brand.landingFiguresSrc).toBeUndefined();
     expect(manifest.copy.landing.plateEyebrow).toBe('Experiencia cultural');
     expect(manifest.copy.landing.plateTitle).toBe('Latinoamérica');
     expect(manifest.copy.landing.plateTagline).toBe('Tradición · Identidad · Cultura');
@@ -62,11 +58,9 @@ describe('manifest resolution', () => {
     );
     expect(manifest.brand.landingPlate).toBe(true);
     expect(manifest.brand.landingAlt).toBe(
-      'Experiencia cultural Latinoamérica. Tradición, identidad, cultura.',
+      'Vístete de Latinoamérica. Pruébate trajes tradicionales en directo.',
     );
     expect(existsSync(`public${manifest.brand.landingSrc}`)).toBe(true);
-    expect(existsSync(`public${manifest.brand.landingArtSrc}`)).toBe(true);
-    expect(existsSync(`public${manifest.brand.landingFiguresSrc}`)).toBe(true);
     expect(manifest.copy.brickStudio?.liveBadge).toBe('En vivo');
   });
 });

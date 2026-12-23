@@ -8,13 +8,19 @@ import * as cameraRotationUi from '@/shared/ui/CameraRotationButton';
 import * as useBrickSessionModule from './useBrickSession';
 import BrickStudio from './BrickStudio';
 
+vi.mock('@/services/vidu/rtc', () => ({
+  startLocalPreview: vi.fn(),
+  joinEditingRoom: vi.fn(),
+  destroyEngine: vi.fn(),
+}));
+
 function mockSession(
   overrides: Partial<ReturnType<typeof useBrickSessionModule.useBrickSession>> = {},
 ): ReturnType<typeof useBrickSessionModule.useBrickSession> {
   return {
     screen: { name: 'live', destinationId: 'mexico', effectId: 'mexico-hombre' },
     status: 'live',
-    remoteStream: {} as MediaStream,
+    liveReady: true,
     error: null,
     isOpeningCamera: false,
     openCountryHome: vi.fn(),
@@ -124,18 +130,36 @@ describe('BrickStudio camera rotation & live stage gating', () => {
     expect(reorient).toHaveBeenCalledWith(90);
   });
 
-  it('keeps the video hidden while status is connecting even if a stream reference exists', () => {
+  it('keeps the processed video hidden while status is connecting', () => {
     vi.spyOn(cameraRotation, 'resolveCameraRotationDeg').mockReturnValue(0);
 
     vi.spyOn(useBrickSessionModule, 'useBrickSession').mockReturnValue(
       mockSession({
         screen: { name: 'live', destinationId: 'peru', effectId: 'peru-mujer' },
         status: 'connecting',
+        liveReady: false,
       }),
     );
 
     const html = renderToStaticMarkup(createElement(BrickStudio));
 
-    expect(html).not.toContain('<video');
+    expect(html).toContain('<video');
+    expect(html).toContain('videoPending');
+  });
+
+  it('letterboxes the kiosk in a 9:16 MUPI stage like the Vader viewport', () => {
+    vi.spyOn(useBrickSessionModule, 'useBrickSession').mockReturnValue(
+      mockSession({ screen: { name: 'landing' } }),
+    );
+    const html = renderToStaticMarkup(createElement(BrickStudio));
+    expect(html).toContain('viewport');
+
+    const css = readFileSync(
+      join(process.cwd(), 'src/features/effects/BrickStudio.module.css'),
+      'utf8',
+    );
+    expect(css).toContain('width: min(100vw, calc(100vh * 9 / 16))');
+    expect(css).toContain('height: min(100vh, calc(100vw * 16 / 9))');
+    expect(css).toContain('place-items: center');
   });
 });

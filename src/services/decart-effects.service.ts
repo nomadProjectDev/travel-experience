@@ -265,9 +265,11 @@ export function buildClayEffectSetInput(
 ): SetInput {
   const prompt = effect.prompt.trim();
   const wordCount = prompt ? prompt.split(/\s+/).length : 0;
+  const hostedViduPrompt = prompt.startsWith('# Multimodal Input Description');
   if (
-    prompt.length > DECART_EFFECTS_MAX_PROMPT_CHARS ||
-    wordCount > DECART_EFFECTS_MAX_PROMPT_WORDS
+    !hostedViduPrompt &&
+    (prompt.length > DECART_EFFECTS_MAX_PROMPT_CHARS ||
+      wordCount > DECART_EFFECTS_MAX_PROMPT_WORDS)
   ) {
     throw new Error(
       `Decart effect "${effect.id}" prompt exceeds the realtime budget ` +

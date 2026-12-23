@@ -178,6 +178,6 @@ describe('client pack isolation', () => {
     expect(manifest.brand.landingPlate).toBe(true);
     expect(manifest.copy.brickStudio?.restylesTitle).toBe('Vestuario');
     expect(manifest.copy.brickStudio?.restart).toBe('Volver');
-    expect(manifest.copy.landing.ctaLabel).toBe('Comenzar experiencia');
+    expect(manifest.copy.landing.ctaLabel).toBe('Toca para empezar');
   });
 });

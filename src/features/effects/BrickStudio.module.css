@@ -1,3 +1,12 @@
+.viewport {
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+}
+
 .landing,
 .studio {
   position: relative;
@@ -50,7 +59,19 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  pointer-events: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: start;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.landingArtPlate:focus-visible {
+  outline: 3px solid #e06a32;
+  outline-offset: 3px;
 }
 
 .landingFigures {
@@ -73,6 +94,27 @@
   user-select: none;
 }
 
+.landingFullPlate {
+  background: #6b1d1a;
+}
+
+.landingFullHit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.landingFullHit:focus-visible {
+  outline: 3px solid #f3e0b8;
+  outline-offset: -6px;
+}
+
 .landingArt {
   display: block;
   width: 100%;
@@ -90,22 +132,6 @@
   object-fit: contain;
   pointer-events: none;
   user-select: none;
-}
-
-.landingCtaHit {
-  position: absolute;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.landingCtaHit:focus-visible {
-  outline: 3px solid #e06a32;
-  outline-offset: 3px;
 }
 
 .set {
@@ -308,7 +334,10 @@
 }
 
 .studio {
+  flex: none;
   flex-direction: column;
+  width: min(100vw, calc(100vh * 9 / 16));
+  height: min(100vh, calc(100vw * 16 / 9));
   background: #111;
 }
 
@@ -362,6 +391,40 @@
 
 .videoMirrored {
   transform: scaleX(-1);
+}
+
+.videoPending {
+  opacity: 0;
+}
+
+.localPreview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.localPreviewVisible {
+  opacity: 1;
+}
+
+.screenOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.screenOverlay > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 .stageChrome {
@@ -695,7 +758,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: clamp(0.55rem, 1.6vh, 0.95rem);
+  gap: clamp(0.28rem, 0.9vh, 0.55rem);
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -780,7 +843,7 @@
   flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.22rem;
   width: 100%;
   text-align: center;
 }
@@ -904,21 +967,17 @@
 .choiceGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(0.65rem, 2vw, 1rem);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(0.65rem, 2cqw, 1rem);
   flex: 1 1 auto;
-  align-self: stretch;
-  align-items: stretch;
-  width: 100%;
   min-height: 0;
-  margin-block: clamp(0.15rem, 1vh, 0.45rem) auto;
+  padding-block-end: clamp(0rem, calc(22cqh - 3.5rem), 12rem);
 }
 
 .choice {
   display: block;
   min-width: 0;
-  width: 100%;
-  height: 100%;
-  min-height: min(58vh, 31rem);
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -942,20 +1001,17 @@
 }
 
 .choiceFigure {
-  position: relative;
   display: block;
   width: 100%;
   height: 100%;
-  min-height: inherit;
 }
 
 .choiceFigure img {
   display: block;
   width: 100%;
   height: 100%;
-  min-height: inherit;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
 }
 
 .pickerStatus,
@@ -1018,15 +1074,6 @@
     width: min(40rem, calc(100% - 4rem));
     padding-block: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-bottom));
   }
-
-  .variantFrame {
-    width: min(44rem, calc(100% - 2.5rem));
-    padding-block: max(1.15rem, env(safe-area-inset-top)) max(1.15rem, env(safe-area-inset-bottom));
-  }
-
-  .choice {
-    min-height: min(54vh, 32rem);
-  }
 }
 
 /* Three-layer landing: peach plate + flex row (title | figures). */
@@ -1039,14 +1086,6 @@
 :global([data-theme='travel-experience']) .landingPlate .landingBg {
   object-fit: cover;
   object-position: center;
-}
-
-:global([data-theme='travel-experience']) .landingCtaHit {
-  inset-block-start: 57.5%;
-  inset-inline-start: 0;
-  width: 79%;
-  height: 15%;
-  min-height: 2.75rem;
 }
 
 /* Legacy single-plate fallback (navidad / older packs). */
@@ -1100,10 +1139,6 @@
     padding: 0.75rem clamp(1rem, 3vw, 2rem);
   }
 
-  :global([data-theme='travel-experience']) .landingCtaHit {
-    inset-block-start: 56%;
-    height: 16%;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

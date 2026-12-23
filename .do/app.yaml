@@ -1,7 +1,6 @@
 # DigitalOcean App Platform — Travel Experience MUPI
-# Spec for app 29fb3e4c-941f-4a12-b71b-bf7867b40d7f (renamed from lego-mupi).
 # Fill SECRET values in the dashboard. VITE_KIOSK_API_KEY (BUILD) MUST equal API_KEY (RUN).
-name: travel-experience-mupi
+name: trave-experience-mupi
 region: ams
 services:
   - name: web
@@ -44,7 +43,7 @@ services:
       - key: API_KEY
         type: SECRET
         scope: RUN_TIME
-      - key: DECART_API_KEY
+      - key: VIDU_API_KEY
         type: SECRET
         scope: RUN_TIME
       - key: API_RATE_LIMIT_MAX
